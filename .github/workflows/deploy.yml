@@ -1,4 +1,4 @@
-name: Nginx DevSecOps Application CI/CD
+﻿name: Nginx DevSecOps Application CI/CD
 
 on:
   push:
@@ -8,7 +8,6 @@ on:
       - "app/**"
       - "Dockerfile"
       - ".dockerignore"
-      - ".github/workflows/deploy.yml"
 
   workflow_dispatch:
 
@@ -26,9 +25,7 @@ env:
   ECS_CLUSTER: terraform-ecs-devsecops-dev
   ECS_SERVICE: terraform-ecs-devsecops-dev-service
   ECR_REPOSITORY: terraform-ecs-devsecops-dev
-  ALB_NAME: tf-ecs-devsecops-dev
-
-jobs:
+  ALB_NAME: tf-ecs-devsecops-dev-albjobs:
 
   filesystem-scan:
     name: Filesystem Security Scan
@@ -280,4 +277,5 @@ jobs:
           echo "- ECS Cluster: $ECS_CLUSTER" >> "$GITHUB_STEP_SUMMARY"
           echo "- ECS Service: $ECS_SERVICE" >> "$GITHUB_STEP_SUMMARY"
           echo "- Website: $WEBSITE_URL" >> "$GITHUB_STEP_SUMMARY"
+
 

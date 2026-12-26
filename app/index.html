@@ -1,56 +1,125 @@
-<!DOCTYPE html>
+﻿<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DevSecOps Platform</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9e7df">
+  <title>Northstar — Cloud Systems</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header>
-        <nav>
-            <h2>Cloud<span>Platform</span></h2>
-            <div class="status">
-                <span class="dot"></span> System Operational
-            </div>
-        </nav>
-    </header>
+<div class="shell">
 
-    <main>
-        <section class="hero">
-            <p class="tag">AWS � TERRAFORM � DEVSECOPS</p>
-            <h1>Infrastructure<br>as Code.</h1>
-            <p class="description">
-                Automated infrastructure provisioning and continuous
-                deployment powered by Terraform, GitHub Actions and AWS ECS.
-            </p>
-            <div class="buttons">
-                <a href="#architecture" class="primary">Explore Architecture</a>
-                <a href="https://github.com" class="secondary">GitHub</a>
-            </div>
-        </section>
+  <header>
+    <a class="brand" href="#"><span class="mark">N<span>↗</span></span>
+      NORTHSTAR <small>/ CLOUD SYSTEMS</small>
+    </a>
+    <div class="header-right">
+      <span class="status"><i></i> ALL SYSTEMS NOMINAL</span>
+      <a href="https://github.com/vijaykardak96k-dev/terraform-ecs-devsecops">SOURCE ↗</a>
+    </div>
+  </header>
 
-        <section id="architecture" class="cards">
-            <div class="card">
-                <h3>Infrastructure</h3>
-                <h2>Terraform</h2>
-                <p>Automated AWS resource provisioning.</p>
-            </div>
-            <div class="card">
-                <h3>Container Platform</h3>
-                <h2>ECS Fargate</h2>
-                <p>Scalable container deployment.</p>
-            </div>
-            <div class="card">
-                <h3>Security</h3>
-                <h2>Trivy</h2>
-                <p>Application and container vulnerability scanning.</p>
-            </div>
-        </section>
-    </main>
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">01 / CLOUD INFRASTRUCTURE / AP-SOUTHEAST-2</p>
+        <h1>Ship with<br><em>confidence.</em></h1>
+        <p class="intro">
+          A small, deliberate cloud platform. Infrastructure is versioned,
+          containers are scanned, and every release follows a repeatable
+          path to production.
+        </p>
+        <div class="actions">
+          <a class="button" href="#platform">Explore the system <span>↓</span></a>
+          <a class="text-link" href="https://github.com/vijaykardak96k-dev/terraform-ecs-devsecops">View repository ↗</a>
+        </div>
+        <p class="footnote">✳ BUILT TO BE REPEATABLE. DESIGNED TO STAY SIMPLE.</p>
+      </div>
 
-    <footer>
-        Built with Terraform, AWS and GitHub Actions.
-    </footer>
+      <div class="diagram">
+        <div class="diagram-head"><span>DEPLOYMENT MAP</span><span>FIG. 001</span></div>
+        <div class="orbit orbit-a"></div>
+        <div class="orbit orbit-b"></div>
+        <div class="core"><b>N<span>↗</span></b><small>CLOUD<br>PLATFORM</small></div>
+        <div class="node node-top"><b>01</b><span>COMMIT</span></div>
+        <div class="node node-right"><b>02</b><span>BUILD</span></div>
+        <div class="node node-bottom"><b>03</b><span>SECURE</span></div>
+        <div class="node node-left"><b>04</b><span>DEPLOY</span></div>
+        <div class="diagram-foot"><span>GITHUB ACTIONS</span><span>→</span><span>AWS ECS / FARGATE</span></div>
+      </div>
+    </section>
+
+    <section class="ticker">
+      <span>THE TOOLCHAIN</span>
+      <b>TERRAFORM</b><i>✳</i><b>GITHUB ACTIONS</b><i>✳</i>
+      <b>DOCKER</b><i>✳</i><b>TRIVY</b><i>✳</i><b>AMAZON ECS</b>
+    </section>
+
+    <section class="platform" id="platform">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">02 / THE PLATFORM</p>
+          <h2>One flow.<br><em>Three layers.</em></h2>
+        </div>
+        <p class="section-note">
+          From declared infrastructure to a running container,
+          each layer has one job and a clear boundary.
+        </p>
+      </div>
+
+      <div class="cards">
+        <article class="card">
+          <div class="card-top"><span>01 / PROVISION</span><b>⌘</b></div>
+          <div class="art infrastructure">
+            <i></i><i></i><i></i>
+          </div>
+          <h3>Infrastructure<br>as code</h3>
+          <p>Terraform modules define the registry, permissions, load balancer and compute layer. Changes are planned before they are applied.</p>
+          <div class="card-bottom"><span>TERRAFORM</span><b>↗</b></div>
+        </article>
+
+        <article class="card featured">
+          <div class="card-top"><span>02 / DELIVER</span><b>⇢</b></div>
+          <div class="art delivery">
+            <i></i><i></i><i></i>
+          </div>
+          <h3>Continuous<br>delivery</h3>
+          <p>GitHub Actions builds an immutable image, tags it to the commit and rolls the new task definition into ECS Fargate.</p>
+          <div class="card-bottom"><span>GITHUB ACTIONS · ECR</span><b>↗</b></div>
+        </article>
+
+        <article class="card">
+          <div class="card-top"><span>03 / PROTECT</span><b>◎</b></div>
+          <div class="art security"><b>✓</b></div>
+          <h3>Security<br>in the flow</h3>
+          <p>Filesystem and container image scans run before release. Findings stay visible in the pipeline.</p>
+          <div class="card-bottom"><span>TRIVY · CHECKOV</span><b>↗</b></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="release">
+      <div>
+        <p class="eyebrow">03 / RELEASE PRINCIPLE</p>
+        <h2>Make every change<br><em>traceable.</em></h2>
+      </div>
+      <p>
+        Every deployment is tied to a Git commit. Infrastructure and
+        application workflows run independently, so the right change
+        triggers the right pipeline.
+      </p>
+      <a class="arrow" href="https://github.com/vijaykardak96k-dev/terraform-ecs-devsecops">↗</a>
+    </section>
+  </main>
+
+  <footer>
+    <a class="brand" href="#"><span class="mark">N<span>↗</span></span>NORTHSTAR</a>
+    <span>ENGINEERED WITH INTENT · 2026</span>
+    <span>RUNNING ON AWS <i class="status-dot"></i></span>
+  </footer>
+</div>
 </body>
 </html>
