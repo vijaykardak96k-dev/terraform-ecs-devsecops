@@ -1,4 +1,4 @@
-```yaml
+
 name: Nginx DevSecOps Application CI/CD
 
 on:
@@ -236,4 +236,4 @@ jobs:
           echo "- ECS Cluster: $ECS_CLUSTER" >> "$GITHUB_STEP_SUMMARY"
           echo "- ECS Service: $ECS_SERVICE" >> "$GITHUB_STEP_SUMMARY"
           echo "- Website: $WEBSITE_URL" >> "$GITHUB_STEP_SUMMARY"
-```
+
