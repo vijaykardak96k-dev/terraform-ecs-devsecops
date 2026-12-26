@@ -1,0 +1,8 @@
+.git
+.github
+terraform
+README.md
+*.tfstate
+*.tfstate.*
+.terraform
+.terraform.lock.hcl

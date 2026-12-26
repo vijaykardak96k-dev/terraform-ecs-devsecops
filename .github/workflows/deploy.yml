@@ -1,0 +1,244 @@
+name: Nginx DevSecOps Application CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/deploy.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-deployment
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  PROJECT_NAME: terraform-ecs-devsecops
+  ENVIRONMENT: dev
+  CONTAINER_NAME: nginx-website
+  TASK_FAMILY: terraform-ecs-devsecops-dev
+  ECS_CLUSTER: terraform-ecs-devsecops-dev
+  ECS_SERVICE: terraform-ecs-devsecops-dev-service
+  ECR_REPOSITORY: terraform-ecs-devsecops-dev
+  ALB_NAME: tf-ecs-devsecops-dev
+
+jobs:
+  build-scan-deploy:
+    name: Scan Build Push Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ----------------------------------------
+      # SOURCE CODE SCANNING
+      # ----------------------------------------
+
+      - name: Trivy Filesystem Scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          format: table
+          exit-code: "0"
+
+      # ----------------------------------------
+      # DOCKER BUILD
+      # ----------------------------------------
+
+      - name: Build Docker Image
+        run: |
+          docker build \
+            -t $ECR_REPOSITORY:$GITHUB_SHA \
+            .
+
+      # ----------------------------------------
+      # IMAGE VULNERABILITY SCAN
+      # ----------------------------------------
+
+      - name: Trivy Docker Image Scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: terraform-ecs-devsecops-dev:${{ github.sha }}
+          scan-type: image
+          severity: CRITICAL,HIGH
+          format: table
+          exit-code: "0"
+
+      # ----------------------------------------
+      # AWS AUTHENTICATION
+      # ----------------------------------------
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # ----------------------------------------
+      # WAIT FOR TERRAFORM INFRASTRUCTURE
+      # ----------------------------------------
+
+      - name: Wait for AWS Infrastructure
+        shell: bash
+        run: |
+          echo "Waiting for Terraform infrastructure..."
+
+          for i in {1..30}; do
+
+            REPO=$(aws ecr describe-repositories \
+              --repository-names "$ECR_REPOSITORY" \
+              --query 'repositories[0].repositoryName' \
+              --output text 2>/dev/null || true)
+
+            SERVICE=$(aws ecs describe-services \
+              --cluster "$ECS_CLUSTER" \
+              --services "$ECS_SERVICE" \
+              --query 'services[0].status' \
+              --output text 2>/dev/null || true)
+
+            if [ "$REPO" = "$ECR_REPOSITORY" ] && [ "$SERVICE" = "ACTIVE" ]; then
+              echo "ECR and ECS infrastructure is ready."
+              exit 0
+            fi
+
+            echo "Infrastructure not ready. Attempt $i/30"
+            sleep 20
+          done
+
+          echo "Infrastructure was not ready within 10 minutes."
+          exit 1
+
+      # ----------------------------------------
+      # ECR LOGIN AND IMAGE PUSH
+      # ----------------------------------------
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Tag and Push Docker Image
+        id: push-image
+        shell: bash
+        run: |
+          IMAGE_URI="${{ steps.login-ecr.outputs.registry }}/$ECR_REPOSITORY:$GITHUB_SHA"
+
+          docker tag "$ECR_REPOSITORY:$GITHUB_SHA" "$IMAGE_URI"
+          docker push "$IMAGE_URI"
+
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+      # ----------------------------------------
+      # ECS TASK DEFINITION UPDATE
+      # ----------------------------------------
+
+      - name: Download Current ECS Task Definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_FAMILY" \
+            --query taskDefinition \
+            --output json > task-definition.json
+
+      - name: Update Container Image
+        env:
+          IMAGE_URI: ${{ steps.push-image.outputs.image_uri }}
+        run: |
+          jq \
+            --arg IMAGE "$IMAGE_URI" \
+            --arg CONTAINER "$CONTAINER_NAME" \
+            '
+            del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy
+            )
+            |
+            .containerDefinitions |= map(
+              if .name == $CONTAINER
+              then .image = $IMAGE
+              else .
+              end
+            )
+            ' task-definition.json > new-task-definition.json
+
+      - name: Register New ECS Task Definition
+        id: task-def
+        run: |
+          TASK_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://new-task-definition.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
+
+      # ----------------------------------------
+      # ECS DEPLOYMENT
+      # ----------------------------------------
+
+      - name: Deploy to ECS
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "${{ steps.task-def.outputs.task_arn }}" \
+            --force-new-deployment
+
+      - name: Wait for ECS Stability
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE"
+
+      # ----------------------------------------
+      # WEBSITE VERIFICATION
+      # ----------------------------------------
+
+      - name: Get Website URL
+        id: website
+        run: |
+          ALB_DNS=$(aws elbv2 describe-load-balancers \
+            --names "$ALB_NAME" \
+            --query 'LoadBalancers[0].DNSName' \
+            --output text)
+
+          echo "url=http://$ALB_DNS" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Website
+        run: |
+          for i in {1..12}; do
+            if curl --fail --silent --show-error \
+              "${{ steps.website.outputs.url }}"; then
+              echo "Website is responding successfully."
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "Website health verification failed."
+          exit 1
+
+      - name: Deployment Summary
+        run: |
+          echo "## Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image: ${{ steps.push-image.outputs.image_uri }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ECS Cluster: $ECS_CLUSTER" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ECS Service: $ECS_SERVICE" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Website: ${{ steps.website.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
