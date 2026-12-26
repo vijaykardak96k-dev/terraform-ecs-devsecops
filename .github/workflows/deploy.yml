@@ -1,9 +1,9 @@
-﻿name: Nginx DevSecOps Application CI/CD
+```yaml
+name: Nginx DevSecOps Application CI/CD
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
     paths:
       - "app/**"
       - "Dockerfile"
@@ -25,15 +25,16 @@ env:
   ECS_CLUSTER: terraform-ecs-devsecops-dev
   ECS_SERVICE: terraform-ecs-devsecops-dev-service
   ECR_REPOSITORY: terraform-ecs-devsecops-dev
-  ALB_NAME: tf-ecs-devsecops-dev-albjobs:
+  ALB_NAME: tf-ecs-devsecops-dev-alb
+
+jobs:
 
   filesystem-scan:
     name: Filesystem Security Scan
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Trivy Filesystem Scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -42,7 +43,6 @@ env:
           scan-ref: .
           scanners: vuln,secret,misconfig
           severity: CRITICAL,HIGH
-          format: table
           exit-code: "0"
 
   build-image:
@@ -51,22 +51,19 @@ env:
     needs: filesystem-scan
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Build Docker Image
-        run: docker build -t ${{ env.ECR_REPOSITORY }}:${{ github.sha }} .
+      - name: Build Image
+        run: docker build -t $ECR_REPOSITORY:$GITHUB_SHA .
 
-      - name: Save Docker Image
-        run: docker save ${{ env.ECR_REPOSITORY }}:${{ github.sha }} -o nginx-image.tar
+      - name: Save Image
+        run: docker save $ECR_REPOSITORY:$GITHUB_SHA -o nginx-image.tar
 
-      - name: Upload Docker Image
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: nginx-image
           path: nginx-image.tar
           retention-days: 1
-          if-no-files-found: error
 
   image-scan:
     name: Container Image Security Scan
@@ -74,12 +71,11 @@ env:
     needs: build-image
 
     steps:
-      - name: Download Docker Image
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: nginx-image
 
-      - name: Load Docker Image
+      - name: Load Image
         run: docker load -i nginx-image.tar
 
       - name: Trivy Image Scan
@@ -88,7 +84,6 @@ env:
           image-ref: terraform-ecs-devsecops-dev:${{ github.sha }}
           scan-type: image
           severity: CRITICAL,HIGH
-          format: table
           exit-code: "0"
 
   push-image:
@@ -100,12 +95,11 @@ env:
       image_uri: ${{ steps.push.outputs.image_uri }}
 
     steps:
-      - name: Download Docker Image
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: nginx-image
 
-      - name: Load Docker Image
+      - name: Load Image
         run: docker load -i nginx-image.tar
 
       - name: Configure AWS Credentials
@@ -115,48 +109,16 @@ env:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Wait for Infrastructure
-        shell: bash
-        run: |
-          echo "Waiting for ECR and ECS infrastructure..."
-
-          for i in {1..30}; do
-            REPO=$(aws ecr describe-repositories \
-              --repository-names "$ECR_REPOSITORY" \
-              --query 'repositories[0].repositoryName' \
-              --output text 2>/dev/null || true)
-
-            SERVICE=$(aws ecs describe-services \
-              --cluster "$ECS_CLUSTER" \
-              --services "$ECS_SERVICE" \
-              --query 'services[0].status' \
-              --output text 2>/dev/null || true)
-
-            if [ "$REPO" = "$ECR_REPOSITORY" ] && [ "$SERVICE" = "ACTIVE" ]; then
-              echo "Infrastructure is ready."
-              exit 0
-            fi
-
-            echo "Waiting... attempt $i/30"
-            sleep 20
-          done
-
-          echo "Infrastructure was not ready within 10 minutes."
-          exit 1
-
-      - name: Login to Amazon ECR
-        id: login-ecr
+      - name: Login to ECR
+        id: login
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Push Image
         id: push
-        shell: bash
         run: |
-          IMAGE_URI="${{ steps.login-ecr.outputs.registry }}/$ECR_REPOSITORY:$GITHUB_SHA"
-
+          IMAGE_URI="${{ steps.login.outputs.registry }}/$ECR_REPOSITORY:$GITHUB_SHA"
           docker tag "$ECR_REPOSITORY:$GITHUB_SHA" "$IMAGE_URI"
           docker push "$IMAGE_URI"
-
           echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
 
   deploy-ecs:
@@ -186,8 +148,7 @@ env:
           jq \
             --arg IMAGE "$IMAGE_URI" \
             --arg CONTAINER "$CONTAINER_NAME" \
-            '
-            del(
+            'del(
               .taskDefinitionArn,
               .revision,
               .status,
@@ -195,18 +156,16 @@ env:
               .compatibilities,
               .registeredAt,
               .registeredBy
-            )
-            |
+            ) |
             .containerDefinitions |= map(
               if .name == $CONTAINER
               then .image = $IMAGE
               else .
               end
-            )
-            ' task-definition.json > new-task-definition.json
+            )' task-definition.json > new-task-definition.json
 
       - name: Register New Task Definition
-        id: task-def
+        id: task
         run: |
           TASK_ARN=$(aws ecs register-task-definition \
             --cli-input-json file://new-task-definition.json \
@@ -220,8 +179,7 @@ env:
           aws ecs update-service \
             --cluster "$ECS_CLUSTER" \
             --service "$ECS_SERVICE" \
-            --task-definition "${{ steps.task-def.outputs.task_arn }}" \
-            --force-new-deployment
+            --task-definition "${{ steps.task.outputs.task_arn }}"
 
       - name: Wait for ECS Stability
         run: |
@@ -242,7 +200,7 @@ env:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Get ALB Website URL
+      - name: Get Website URL
         id: website
         run: |
           ALB_DNS=$(aws elbv2 describe-load-balancers \
@@ -257,12 +215,13 @@ env:
           WEBSITE_URL: ${{ steps.website.outputs.url }}
         run: |
           for i in {1..12}; do
-            if curl --fail --silent --show-error "$WEBSITE_URL"; then
+            if curl --fail --silent --show-error \
+              --max-time 10 --output /dev/null "$WEBSITE_URL"; then
               echo "Website is responding successfully."
               exit 0
             fi
 
-            echo "Waiting for website... attempt $i/12"
+            echo "Retry $i/12..."
             sleep 10
           done
 
@@ -277,5 +236,4 @@ env:
           echo "- ECS Cluster: $ECS_CLUSTER" >> "$GITHUB_STEP_SUMMARY"
           echo "- ECS Service: $ECS_SERVICE" >> "$GITHUB_STEP_SUMMARY"
           echo "- Website: $WEBSITE_URL" >> "$GITHUB_STEP_SUMMARY"
-
-
+```
