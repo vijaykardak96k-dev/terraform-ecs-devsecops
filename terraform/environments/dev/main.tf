@@ -59,6 +59,16 @@ module "alb" {
   name              = local.alb_name
   vpc_id            = data.aws_vpc.default.id
   public_subnet_ids = data.aws_subnets.default.ids
+
+  ingress_rules = [
+    {
+      description = "Public HTTP"
+      from_port   = 80
+      to_port     = 80
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
+  ]
 }
 
 # ============================================
@@ -88,3 +98,4 @@ module "ecs" {
   target_group_arn      = module.alb.target_group_arn
   execution_role_arn    = module.iam.execution_role_arn
 }
+
